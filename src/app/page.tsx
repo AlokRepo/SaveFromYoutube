@@ -192,7 +192,7 @@ export default function Home() {
                           <TableCell className="text-right space-x-2">
                             <Dialog onOpenChange={(isOpen) => !isOpen && setPreviewFormat(null)}>
                                 <DialogTrigger asChild>
-                                    <Button size="sm" variant="outline" onClick={() => handlePreview(format)} disabled={!format.url || (format.type === 'video' && !format.hasAudio)}>
+                                    <Button size="sm" variant="outline" onClick={() => handlePreview(format)} disabled={!format.url}>
                                       <PlayCircle className="mr-2 h-4 w-4" />
                                       Preview
                                     </Button>
