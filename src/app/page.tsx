@@ -171,8 +171,8 @@ export default function Home() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {state.formats.map((format) => (
-                        <TableRow key={format.id}>
+                      {state.formats.map((format, index) => (
+                        <TableRow key={`${format.id}-${index}`}>
                           <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
                               {format.hasVideo ? <Film className="w-5 h-5 text-muted-foreground" /> : <Music className="w-5 h-5 text-muted-foreground" />}
