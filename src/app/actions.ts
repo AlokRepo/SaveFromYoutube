@@ -31,33 +31,24 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
   try {
     const info = await ytdl.getInfo(url);
     
-    const uniqueFormats: Format[] = [];
-    const seenQualities = new Set<string>();
-
-    info.formats
+    const allFormats: Format[] = info.formats
       .filter(f => f.hasVideo || f.hasAudio)
-      .sort((a, b) => (b.qualityLabel ? parseInt(b.qualityLabel) : 0) - (a.qualityLabel ? parseInt(a.qualityLabel) : 0) || (b.audioBitrate || 0) - (a.audioBitrate || 0))
-      .forEach(f => {
+      .map(f => {
         const quality = f.qualityLabel || (f.hasAudio ? `${f.audioBitrate}kbps` : 'Unknown');
-        const key = `${quality}-${f.container}`;
-        
-        if (!seenQualities.has(key)) {
-          seenQualities.add(key);
-          uniqueFormats.push({
-            id: f.itag.toString(),
-            itag: f.itag,
-            quality: quality,
-            container: f.container || 'unknown',
-            size: f.contentLength ? formatBytes(parseInt(f.contentLength, 10)) : 'N/A',
-            type: f.hasVideo ? 'video' : 'audio',
-            hasAudio: f.hasAudio,
-            hasVideo: f.hasVideo,
-            url: f.url,
-          });
-        }
+        return {
+          id: f.itag.toString(),
+          itag: f.itag,
+          quality: quality,
+          container: f.container || 'unknown',
+          size: f.contentLength ? formatBytes(parseInt(f.contentLength, 10)) : 'N/A',
+          type: f.hasVideo ? 'video' : 'audio',
+          hasAudio: f.hasAudio,
+          hasVideo: f.hasVideo,
+          url: f.url,
+        };
       });
       
-    const sortedFormats = uniqueFormats.sort((a, b) => {
+    const sortedFormats = allFormats.sort((a, b) => {
         if (a.type === 'video' && b.type === 'audio') return -1;
         if (a.type === 'audio' && b.type === 'video') return 1;
         if (a.type === 'video' && b.type === 'video') {
