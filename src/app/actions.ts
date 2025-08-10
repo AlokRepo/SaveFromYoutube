@@ -86,11 +86,31 @@ async function downloadStream(stream: Readable, path: string): Promise<void> {
 
 async function mergeStreams(videoPath: string, audioPath: string, outputPath: string): Promise<void> {
     return new Promise((resolve, reject) => {
-        ffmpeg()
+        const command = ffmpeg()
             .input(videoPath)
-            .videoCodec('copy')
             .input(audioPath)
-            .audioCodec('copy')
+            .outputOptions('-map 0:v:0')
+            .outputOptions('-map 1:a:0');
+
+        if (outputPath.endsWith('.mp4')) {
+            command
+                .videoCodec('copy')
+                .audioCodec('aac')
+                .audioBitrate('192k')
+                .outputOptions('-movflags +faststart');
+        } else if (outputPath.endsWith('.webm')) {
+            command
+                .videoCodec('copy')
+                .audioCodec('copy')
+                .outputOptions('-shortest');
+        } else {
+            // Default to copy codecs if container is not mp4 or webm
+             command
+                .videoCodec('copy')
+                .audioCodec('copy');
+        }
+
+        command
             .save(outputPath)
             .on('error', (err) => {
                 reject(new Error(`ffmpeg error: ${err.message}`));
