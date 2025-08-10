@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useFormState, useFormStatus } from 'react-dom';
+import { useState, useEffect, useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
 import { fetchFormats, downloadFileAction } from '@/app/actions';
 import type { Format } from '@/types';
 
@@ -41,7 +41,7 @@ function SubmitButton() {
 }
 
 export default function Home() {
-  const [state, formAction] = useFormState(fetchFormats, initialState);
+  const [state, formAction] = useActionState(fetchFormats, initialState);
   const [downloadingFormat, setDownloadingFormat] = useState<Format | null>(null);
   const [progress, setProgress] = useState(0);
   const [isHelpOpen, setHelpOpen] = useState(false);
