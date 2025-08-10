@@ -30,21 +30,45 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
 
   try {
     const info = await ytdl.getInfo(url);
-    const formats: Format[] = info.formats
-      .filter(f => f.hasVideo || f.hasAudio)
-      .map((f, i) => ({
-        id: f.itag.toString(),
-        itag: f.itag,
-        quality: f.qualityLabel || (f.hasAudio ? `${f.audioBitrate}kbps` : 'Unknown'),
-        container: f.container || 'unknown',
-        size: f.contentLength ? formatBytes(parseInt(f.contentLength, 10)) : 'N/A',
-        type: f.hasVideo ? 'video' : 'audio',
-        hasAudio: f.hasAudio,
-        hasVideo: f.hasVideo,
-      }))
-      .sort((a,b) => (b.hasVideo ? 1 : -1) - (a.hasVideo ? 1 : -1)); // poor sort, but videos first
+    
+    const uniqueFormats: Format[] = [];
+    const seenQualities = new Set<string>();
 
-    return { formats, error: null, url, title: info.videoDetails.title };
+    info.formats
+      .filter(f => f.hasVideo || f.hasAudio)
+      .sort((a, b) => (b.qualityLabel ? parseInt(b.qualityLabel) : 0) - (a.qualityLabel ? parseInt(a.qualityLabel) : 0) || (b.audioBitrate || 0) - (a.audioBitrate || 0))
+      .forEach(f => {
+        const quality = f.qualityLabel || (f.hasAudio ? `${f.audioBitrate}kbps` : 'Unknown');
+        const key = `${quality}-${f.container}`;
+        
+        if (!seenQualities.has(key)) {
+          seenQualities.add(key);
+          uniqueFormats.push({
+            id: f.itag.toString(),
+            itag: f.itag,
+            quality: quality,
+            container: f.container || 'unknown',
+            size: f.contentLength ? formatBytes(parseInt(f.contentLength, 10)) : 'N/A',
+            type: f.hasVideo ? 'video' : 'audio',
+            hasAudio: f.hasAudio,
+            hasVideo: f.hasVideo,
+          });
+        }
+      });
+      
+    const sortedFormats = uniqueFormats.sort((a, b) => {
+        if (a.type === 'video' && b.type === 'audio') return -1;
+        if (a.type === 'audio' && b.type === 'video') return 1;
+        if (a.type === 'video' && b.type === 'video') {
+            return parseInt(b.quality) - parseInt(a.quality);
+        }
+        if (a.type === 'audio' && b.type === 'audio') {
+            return parseInt(b.quality) - parseInt(a.quality);
+        }
+        return 0;
+    });
+
+    return { formats: sortedFormats, error: null, url, title: info.videoDetails.title };
   } catch (err: any) {
     return { formats: null, error: 'Failed to fetch formats for this video. It might be private, region-locked, or the URL is incorrect.' };
   }
