@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube, PlayCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Image from 'next/image';
 
@@ -46,6 +47,7 @@ export default function Home() {
   const [progress, setProgress] = useState(0);
   const [isHelpOpen, setHelpOpen] = useState(false);
   const [downloadState, setDownloadState] = useState<'idle' | 'in-progress' | 'complete' | 'error'>('idle');
+  const [previewFormat, setPreviewFormat] = useState<Format | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -105,6 +107,10 @@ export default function Home() {
         description: result.error || 'An unknown error occurred.',
       });
     }
+  };
+
+  const handlePreview = (format: Format) => {
+    setPreviewFormat(format);
   };
 
   const cancelDownload = () => {
@@ -182,7 +188,25 @@ export default function Home() {
                           <TableCell>{format.quality}</TableCell>
                           <TableCell>{format.container}</TableCell>
                           <TableCell>{format.size}</TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right space-x-2">
+                            <Dialog onOpenChange={(isOpen) => !isOpen && setPreviewFormat(null)}>
+                                <DialogTrigger asChild>
+                                    <Button size="sm" variant="outline" onClick={() => handlePreview(format)} disabled={!format.url}>
+                                      <PlayCircle className="mr-2 h-4 w-4" />
+                                      Preview
+                                    </Button>
+                                </DialogTrigger>
+                                {previewFormat && previewFormat.id === format.id && (
+                                     <DialogContent className="max-w-4xl">
+                                        <DialogHeader>
+                                            <DialogTitle>Preview: {state.title} ({previewFormat.quality})</DialogTitle>
+                                        </DialogHeader>
+                                        <div className="aspect-video bg-black rounded-lg overflow-hidden">
+                                            <video src={previewFormat.url} controls autoPlay className="w-full h-full" />
+                                        </div>
+                                     </DialogContent>
+                                )}
+                            </Dialog>
                             <Button size="sm" onClick={() => handleDownload(format)}>
                               <Download className="mr-2 h-4 w-4" />
                               Download

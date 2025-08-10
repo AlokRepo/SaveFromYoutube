@@ -52,6 +52,7 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
             type: f.hasVideo ? 'video' : 'audio',
             hasAudio: f.hasAudio,
             hasVideo: f.hasVideo,
+            url: f.url,
           });
         }
       });
