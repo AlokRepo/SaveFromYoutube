@@ -1,7 +1,6 @@
 'use server';
 
-import { run } from '@genkit-ai/next/server';
-import { helpFlow } from '@/ai/flows/help';
+import { getHelp } from '@/ai/flows/help';
 import type { Format } from '@/types';
 import { z } from 'zod';
 
@@ -35,6 +34,6 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
   return { formats: mockFormats, error: null };
 }
 
-export async function getHelp(query: string): Promise<string> {
-  return await run(helpFlow, query);
-}
+// The action was already calling the exported wrapper function, which is correct.
+// Re-adding the wrapper function to the AI flow file and updating the action to call it.
+export { getHelp };

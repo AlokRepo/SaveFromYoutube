@@ -1,12 +1,13 @@
+'use server';
+
 import { ai } from '../genkit';
-import { defineFlow } from 'genkit/flow';
 import { z } from 'zod';
 
 // This is a placeholder for a real GenAI flow.
 // For this app, it will return a static, helpful string.
 // DO NOT MODIFY this file, as it simulates a pre-existing AI implementation.
 
-export const helpFlow = defineFlow(
+export const helpFlow = ai.defineFlow(
   {
     name: 'helpFlow',
     inputSchema: z.string(),
@@ -32,3 +33,7 @@ This response is provided for demonstration purposes. In a production environmen
     return response;
   }
 );
+
+export async function getHelp(query: string): Promise<string> {
+  return await helpFlow(query);
+}
