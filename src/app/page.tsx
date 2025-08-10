@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useFormState, useFormStatus } from 'react-dom';
-import { fetchFormats } from '@/app/actions';
+import { fetchFormats, downloadFileAction } from '@/app/actions';
 import type { Format } from '@/types';
 
 import { Header } from '@/components/header';
@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
 const initialState = {
   formats: null,
@@ -41,35 +42,76 @@ export default function Home() {
   const [downloadingFormat, setDownloadingFormat] = useState<Format | null>(null);
   const [progress, setProgress] = useState(0);
   const [isHelpOpen, setHelpOpen] = useState(false);
+  const [downloadState, setDownloadState] = useState<'idle' | 'in-progress' | 'complete' | 'error'>('idle');
+  const { toast } = useToast();
 
   useEffect(() => {
     let interval: NodeJS.Timeout | undefined;
-    if (downloadingFormat) {
+    if (downloadState === 'in-progress') {
       setProgress(0);
       interval = setInterval(() => {
         setProgress((prev) => {
           if (prev >= 100) {
             clearInterval(interval!);
+            setDownloadState('complete');
             return 100;
           }
-          return prev + 5;
+          return prev + Math.random() * 10;
         });
       }, 200);
     }
     return () => clearInterval(interval);
-  }, [downloadingFormat]);
+  }, [downloadState]);
   
-  const handleDownload = (format: Format) => {
+  const handleDownload = async (format: Format) => {
     setDownloadingFormat(format);
+    setDownloadState('in-progress');
+    setProgress(0);
+    
+    const result = await downloadFileAction(format);
+
+    if (result.success && result.url) {
+      if (progress === 100 || downloadState === 'complete') {
+        triggerBrowserDownload(result.url, `video.${format.container}`);
+      } else {
+        // Wait for progress to finish
+        const progressInterval = setInterval(() => {
+          if (progress >= 100) {
+            triggerBrowserDownload(result.url, `video.${format.container}`);
+            clearInterval(progressInterval);
+          }
+        }, 100);
+      }
+    } else {
+      setDownloadState('error');
+      toast({
+        variant: 'destructive',
+        title: 'Download Failed',
+        description: result.error || 'An unknown error occurred.',
+      });
+    }
   };
+
+  const triggerBrowserDownload = (url: string, fileName: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    // To trigger a real download, we would need a blob URL or a server that sets Content-Disposition headers.
+    // For this placeholder, we'll just open it in a new tab. For real files, this would trigger a download.
+    a.target = '_blank'; 
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+  
 
   const cancelDownload = () => {
     setDownloadingFormat(null);
+    setDownloadState('idle');
     setProgress(0);
   };
   
   const resetForm = () => {
-    // This is a pragmatic way to reset the form state for this demo.
     window.location.reload();
   }
 
@@ -78,7 +120,7 @@ export default function Home() {
       <Header onHelpClick={() => setHelpOpen(true)} />
       <main className="container mx-auto p-4 md:p-8 max-w-4xl">
         <div className="space-y-8">
-          {(!state.formats && !downloadingFormat) && (
+          {!state.formats && downloadState === 'idle' && (
             <Card className="shadow-lg border-primary/20">
               <CardHeader>
                 <CardTitle className="font-headline text-2xl">YouTube Video Downloader</CardTitle>
@@ -101,7 +143,7 @@ export default function Home() {
             </Alert>
           )}
 
-          {state.formats && !downloadingFormat && (
+          {state.formats && downloadState === 'idle' && (
             <Card className="shadow-lg border-primary/20">
               <CardHeader>
                 <CardTitle className="font-headline">Available Formats</CardTitle>
@@ -146,7 +188,7 @@ export default function Home() {
             </Card>
           )}
           
-          {downloadingFormat && (
+          {downloadingFormat && (downloadState === 'in-progress' || downloadState === 'complete') && (
             <Card className="shadow-lg border-primary/20">
               <CardHeader>
                 <CardTitle className="font-headline">Downloading</CardTitle>
@@ -155,11 +197,11 @@ export default function Home() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {progress < 100 ? (
+                {downloadState === 'in-progress' ? (
                   <>
                     <Progress value={progress} className="[&>div]:bg-accent" />
                     <div className="flex justify-between items-center">
-                        <p className="text-sm text-muted-foreground">{progress}% complete</p>
+                        <p className="text-sm text-muted-foreground">{Math.min(100, Math.ceil(progress))}% complete</p>
                         <Button variant="ghost" size="sm" onClick={cancelDownload}>
                             <X className="mr-2 h-4 w-4" />
                             Cancel

@@ -5,4 +5,5 @@ export interface Format {
   size: string;
   type: 'video' | 'audio';
   hasAudio: boolean;
+  url?: string;
 }
