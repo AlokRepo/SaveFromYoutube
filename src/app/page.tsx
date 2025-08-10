@@ -13,12 +13,15 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle } from 'lucide-react';
+import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import Image from 'next/image';
 
 const initialState = {
   formats: null,
   error: null,
+  url: undefined,
+  title: undefined
 };
 
 function SubmitButton() {
@@ -47,41 +50,53 @@ export default function Home() {
 
   useEffect(() => {
     let interval: NodeJS.Timeout | undefined;
-    if (downloadState === 'in-progress') {
-      setProgress(0);
+    if (downloadState === 'in-progress' && progress < 100) {
       interval = setInterval(() => {
         setProgress((prev) => {
-          if (prev >= 100) {
-            clearInterval(interval!);
-            setDownloadState('complete');
-            return 100;
+          // This creates a more realistic, but still fake, loading bar
+          const randomIncrement = Math.random() * 5;
+          const nextVal = prev + randomIncrement;
+          if (nextVal >= 98) {
+             // Don't let it reach 100 on its own
+             clearInterval(interval!);
+             return 98;
           }
-          return prev + Math.random() * 10;
+          return nextVal;
         });
-      }, 200);
+      }, 400);
     }
     return () => clearInterval(interval);
-  }, [downloadState]);
+  }, [downloadState, progress]);
   
+  const triggerBrowserDownload = (data: string, fileName: string) => {
+    const a = document.createElement('a');
+    a.href = data;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setDownloadState('complete');
+  };
+
   const handleDownload = async (format: Format) => {
+    if (!state.url || !format.itag) {
+      toast({
+        variant: 'destructive',
+        title: 'Download Failed',
+        description: 'Missing video URL or format ID.',
+      });
+      return;
+    }
+    
     setDownloadingFormat(format);
     setDownloadState('in-progress');
     setProgress(0);
     
-    const result = await downloadFileAction(format);
+    const result = await downloadFileAction(state.url, format.itag);
 
-    if (result.success && result.url) {
-      if (progress === 100 || downloadState === 'complete') {
-        triggerBrowserDownload(result.url, `video.${format.container}`);
-      } else {
-        // Wait for progress to finish
-        const progressInterval = setInterval(() => {
-          if (progress >= 100) {
-            triggerBrowserDownload(result.url, `video.${format.container}`);
-            clearInterval(progressInterval);
-          }
-        }, 100);
-      }
+    if (result.success && result.data && result.filename) {
+      setProgress(100); // Visually complete the progress
+      triggerBrowserDownload(result.data, result.filename);
     } else {
       setDownloadState('error');
       toast({
@@ -91,19 +106,6 @@ export default function Home() {
       });
     }
   };
-
-  const triggerBrowserDownload = (url: string, fileName: string) => {
-    const a = document.createElement('a');
-    a.href = url;
-    // To trigger a real download, we would need a blob URL or a server that sets Content-Disposition headers.
-    // For this placeholder, we'll just open it in a new tab. For real files, this would trigger a download.
-    a.target = '_blank'; 
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-  
 
   const cancelDownload = () => {
     setDownloadingFormat(null);
@@ -146,8 +148,15 @@ export default function Home() {
           {state.formats && downloadState === 'idle' && (
             <Card className="shadow-lg border-primary/20">
               <CardHeader>
-                <CardTitle className="font-headline">Available Formats</CardTitle>
-                <CardDescription>Select a format to begin the download.</CardDescription>
+                <div className="flex gap-4">
+                  <div className="w-1/3 aspect-video relative rounded-md overflow-hidden">
+                    <Image src={`https://i.ytimg.com/vi/${new URL(state.url!).searchParams.get('v')}/hqdefault.jpg`} alt={state.title!} layout="fill" objectFit="cover" />
+                  </div>
+                  <div className="w-2/3">
+                    <CardTitle className="font-headline text-xl">{state.title}</CardTitle>
+                    <CardDescription className="mt-2">Select a format to begin the download.</CardDescription>
+                  </div>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="border rounded-lg overflow-hidden">
@@ -166,8 +175,8 @@ export default function Home() {
                         <TableRow key={format.id}>
                           <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
-                              {format.type === 'video' ? <Film className="w-5 h-5 text-muted-foreground" /> : <Music className="w-5 h-5 text-muted-foreground" />}
-                              <span>{format.type === 'video' ? 'Video' : 'Audio'}</span>
+                              {format.hasVideo ? <Film className="w-5 h-5 text-muted-foreground" /> : <Music className="w-5 h-5 text-muted-foreground" />}
+                              <span>{format.hasVideo ? 'Video' : 'Audio'}</span>
                             </div>
                           </TableCell>
                           <TableCell>{format.quality}</TableCell>
@@ -188,10 +197,14 @@ export default function Home() {
             </Card>
           )}
           
-          {downloadingFormat && (downloadState === 'in-progress' || downloadState === 'complete') && (
+          {downloadingFormat && (downloadState === 'in-progress' || downloadState === 'complete' || downloadState === 'error') && (
             <Card className="shadow-lg border-primary/20">
               <CardHeader>
-                <CardTitle className="font-headline">Downloading</CardTitle>
+                <CardTitle className="font-headline">
+                  {downloadState === 'in-progress' && 'Downloading'}
+                  {downloadState === 'complete' && 'Download Complete'}
+                  {downloadState === 'error' && 'Download Failed'}
+                </CardTitle>
                 <CardDescription>
                   {downloadingFormat.quality} {downloadingFormat.container} ({downloadingFormat.size})
                 </CardDescription>
@@ -208,14 +221,26 @@ export default function Home() {
                         </Button>
                     </div>
                   </>
-                ) : (
+                ) : downloadState === 'complete' ? (
                   <>
                     <Alert className="border-green-500 text-green-700 bg-green-50/50">
                         <CheckCircle className="h-4 w-4 text-green-500" />
                         <AlertTitle className="text-green-800">Download Complete!</AlertTitle>
-                        <AlertDescription className="text-green-700">Your file is ready.</AlertDescription>
+                        <AlertDescription className="text-green-700">Your file has been downloaded.</AlertDescription>
                     </Alert>
                     <Button onClick={resetForm} className="w-full">Download another video</Button>
+                  </>
+                ) : (
+                  <>
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle>Error</AlertTitle>
+                      <AlertDescription>The download could not be completed. Please try another format or URL.</AlertDescription>
+                    </Alert>
+                    <Button onClick={() => {
+                        setDownloadState('idle');
+                        setDownloadingFormat(null);
+                    }} variant="outline" className="w-full">Try Again</Button>
                   </>
                 )}
               </CardContent>
