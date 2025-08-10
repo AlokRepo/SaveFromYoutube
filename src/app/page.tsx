@@ -7,9 +7,11 @@ import type { Format } from '@/types';
 
 import { Header } from '@/components/header';
 import { HelpDrawer } from '@/components/help-drawer';
+import { Merger } from '@/components/merger';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -80,21 +82,19 @@ export default function Home() {
     setDownloadState('complete');
   };
 
-  const handleDownload = async (format: Format) => {
-    if (!state.url || !format.itag) {
-      toast({
-        variant: 'destructive',
-        title: 'Download Failed',
-        description: 'Missing video URL or format ID.',
-      });
-      return;
+  const handleDownload = async ({ itag, videoItag, audioItag }: { itag?: number, videoItag?: number, audioItag?: number }) => {
+    if (!state.url) {
+        toast({ variant: 'destructive', title: 'Download Failed', description: 'Missing video URL.' });
+        return;
     }
     
-    setDownloadingFormat(format);
+    // Find a format to display info, even for merges.
+    const formatInfo = state.formats?.find(f => f.itag === (itag || videoItag)) ?? null;
+    setDownloadingFormat(formatInfo);
     setDownloadState('in-progress');
     setProgress(0);
     
-    const result = await downloadFileAction(state.url, format.itag);
+    const result = await downloadFileAction(state.url, itag, videoItag, audioItag);
 
     if (result.success && result.data && result.filename) {
       setProgress(100); // Visually complete the progress
@@ -122,6 +122,11 @@ export default function Home() {
   const resetForm = () => {
     window.location.reload();
   }
+
+  const videoFormats = state.formats?.filter(f => f.hasVideo) ?? [];
+  const audioFormats = state.formats?.filter(f => !f.hasVideo && f.hasAudio) ?? [];
+  const combinedFormats = state.formats?.filter(f => f.hasVideo && f.hasAudio) ?? [];
+
 
   return (
     <div className="min-h-screen bg-background text-foreground font-body">
@@ -154,74 +159,89 @@ export default function Home() {
           {state.formats && downloadState === 'idle' && (
             <Card className="shadow-lg border-primary/20">
               <CardHeader>
-                <div className="flex gap-4">
-                  <div className="w-1/3 aspect-video relative rounded-md overflow-hidden">
+                <div className="flex flex-col md:flex-row gap-4">
+                  <div className="w-full md:w-1/3 aspect-video relative rounded-md overflow-hidden">
                     <Image src={`https://i.ytimg.com/vi/${new URL(state.url!).searchParams.get('v')}/hqdefault.jpg`} alt={state.title!} layout="fill" objectFit="cover" />
                   </div>
-                  <div className="w-2/3">
+                  <div className="w-full md:w-2/3">
                     <CardTitle className="font-headline text-xl">{state.title}</CardTitle>
-                    <CardDescription className="mt-2">Select a format to begin the download.</CardDescription>
+                    <CardDescription className="mt-2">Select a format or use the merger to begin the download.</CardDescription>
                   </div>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="border rounded-lg overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Quality</TableHead>
-                        <TableHead>Format</TableHead>
-                        <TableHead>Size</TableHead>
-                        <TableHead className="text-right">Action</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {state.formats.map((format, index) => (
-                        <TableRow key={`${format.id}-${index}`}>
-                          <TableCell className="font-medium">
-                            <div className="flex items-center gap-2">
-                              {format.hasVideo ? <Film className="w-4 h-4 text-muted-foreground" /> : <Music className="w-4 h-4 text-muted-foreground" />}
-                              <span>{format.hasVideo ? 'Video' : 'Audio'}</span>
-                              {format.hasAudio && <Volume2 className="w-4 h-4 text-muted-foreground" />}
-                            </div>
-                          </TableCell>
-                          <TableCell>{format.quality}</TableCell>
-                          <TableCell>{format.container}</TableCell>
-                          <TableCell>{format.size}</TableCell>
-                          <TableCell className="text-right space-x-2">
-                            <Dialog onOpenChange={(isOpen) => !isOpen && setPreviewFormat(null)}>
-                                <DialogTrigger asChild>
-                                    <Button size="sm" variant="outline" onClick={() => handlePreview(format)} disabled={!format.url}>
-                                      <PlayCircle className="mr-2 h-4 w-4" />
-                                      Preview
-                                    </Button>
-                                </DialogTrigger>
-                                {previewFormat && previewFormat.id === format.id && (
-                                     <DialogContent className="max-w-4xl">
-                                        <DialogHeader>
-                                            <DialogTitle>Preview: {state.title} ({previewFormat.quality})</DialogTitle>
-                                        </DialogHeader>
-                                        <div className="aspect-video bg-black rounded-lg overflow-hidden">
-                                            {previewFormat.hasVideo ? (
-                                                <video src={previewFormat.url} controls autoPlay className="w-full h-full" />
-                                            ) : (
-                                                <audio src={previewFormat.url} controls autoPlay className="w-full" />
-                                            )}
-                                        </div>
-                                     </DialogContent>
-                                )}
-                            </Dialog>
-                            <Button size="sm" onClick={() => handleDownload(format)}>
-                              <Download className="mr-2 h-4 w-4" />
-                              Download
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                <Tabs defaultValue="combined" className="w-full">
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="combined">Downloads</TabsTrigger>
+                    <TabsTrigger value="merger">Merger</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="combined">
+                    <div className="border rounded-lg overflow-hidden mt-4">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Type</TableHead>
+                            <TableHead>Quality</TableHead>
+                            <TableHead>Format</TableHead>
+                            <TableHead>Size</TableHead>
+                            <TableHead className="text-right">Action</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {state.formats.map((format, index) => (
+                            <TableRow key={`${format.id}-${index}`}>
+                              <TableCell className="font-medium">
+                                <div className="flex items-center gap-2">
+                                  {format.hasVideo ? <Film className="w-4 h-4 text-muted-foreground" /> : <Music className="w-4 h-4 text-muted-foreground" />}
+                                  <span>{format.hasVideo ? 'Video' : 'Audio'}</span>
+                                  {format.hasAudio && <Volume2 className="w-4 h-4 text-muted-foreground" />}
+                                </div>
+                              </TableCell>
+                              <TableCell>{format.quality}</TableCell>
+                              <TableCell>{format.container}</TableCell>
+                              <TableCell>{format.size}</TableCell>
+                              <TableCell className="text-right space-x-2">
+                                <Dialog onOpenChange={(isOpen) => !isOpen && setPreviewFormat(null)}>
+                                    <DialogTrigger asChild>
+                                        <Button size="sm" variant="outline" onClick={() => handlePreview(format)} disabled={!format.url}>
+                                          <PlayCircle className="mr-2 h-4 w-4" />
+                                          Preview
+                                        </Button>
+                                    </DialogTrigger>
+                                    {previewFormat && previewFormat.id === format.id && (
+                                        <DialogContent className="max-w-4xl">
+                                            <DialogHeader>
+                                                <DialogTitle>Preview: {state.title} ({previewFormat.quality})</DialogTitle>
+                                            </DialogHeader>
+                                            <div className="aspect-video bg-black rounded-lg overflow-hidden">
+                                                {previewFormat.hasVideo ? (
+                                                    <video src={previewFormat.url} controls autoPlay className="w-full h-full" />
+                                                ) : (
+                                                    <audio src={previewFormat.url} controls autoPlay className="w-full" />
+                                                )}
+                                            </div>
+                                        </DialogContent>
+                                    )}
+                                </Dialog>
+                                <Button size="sm" onClick={() => handleDownload({ itag: format.itag })}>
+                                  <Download className="mr-2 h-4 w-4" />
+                                  Download
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </TabsContent>
+                  <TabsContent value="merger">
+                    <Merger 
+                      videoFormats={videoFormats}
+                      audioFormats={audioFormats}
+                      onMerge={handleDownload}
+                    />
+                  </TabsContent>
+                </Tabs>
               </CardContent>
             </Card>
           )}

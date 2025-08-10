@@ -1,6 +1,8 @@
 export interface Format {
   id: string;
   itag?: number;
+  videoItag?: number;
+  audioItag?: number;
   quality: string;
   container: string;
   size: string;
