@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube, PlayCircle } from 'lucide-react';
+import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube, PlayCircle, Volume2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Image from 'next/image';
 
@@ -181,8 +181,9 @@ export default function Home() {
                         <TableRow key={`${format.id}-${index}`}>
                           <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
-                              {format.hasVideo ? <Film className="w-5 h-5 text-muted-foreground" /> : <Music className="w-5 h-5 text-muted-foreground" />}
+                              {format.hasVideo ? <Film className="w-4 h-4 text-muted-foreground" /> : <Music className="w-4 h-4 text-muted-foreground" />}
                               <span>{format.hasVideo ? 'Video' : 'Audio'}</span>
+                              {format.hasAudio && <Volume2 className="w-4 h-4 text-muted-foreground" />}
                             </div>
                           </TableCell>
                           <TableCell>{format.quality}</TableCell>
@@ -191,7 +192,7 @@ export default function Home() {
                           <TableCell className="text-right space-x-2">
                             <Dialog onOpenChange={(isOpen) => !isOpen && setPreviewFormat(null)}>
                                 <DialogTrigger asChild>
-                                    <Button size="sm" variant="outline" onClick={() => handlePreview(format)} disabled={!format.url || format.type === 'video' && !format.hasAudio}>
+                                    <Button size="sm" variant="outline" onClick={() => handlePreview(format)} disabled={!format.url || (format.type === 'video' && !format.hasAudio)}>
                                       <PlayCircle className="mr-2 h-4 w-4" />
                                       Preview
                                     </Button>
