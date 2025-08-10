@@ -24,6 +24,15 @@ const nextConfig: NextConfig = {
       }
     ],
   },
+  experimental: {
+    // This is required for the dev server to accept requests from the
+    // Cloud Workstations and Cloud Run preview URLs
+    allowedDevOrigins: [
+        '*.cluster-fkltigo73ncaixtmokrzxhwsfc.cloudworkstations.dev',
+        '*.web.app',
+        '*.firebaseapp.com',
+    ],
+  },
 };
 
 export default nextConfig;
