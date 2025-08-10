@@ -203,7 +203,11 @@ export default function Home() {
                                             <DialogTitle>Preview: {state.title} ({previewFormat.quality})</DialogTitle>
                                         </DialogHeader>
                                         <div className="aspect-video bg-black rounded-lg overflow-hidden">
-                                            <video src={previewFormat.url} controls autoPlay className="w-full h-full" />
+                                            {previewFormat.hasVideo ? (
+                                                <video src={previewFormat.url} controls autoPlay className="w-full h-full" />
+                                            ) : (
+                                                <audio src={previewFormat.url} controls autoPlay className="w-full" />
+                                            )}
                                         </div>
                                      </DialogContent>
                                 )}
@@ -226,12 +230,13 @@ export default function Home() {
             <Card className="shadow-lg border-primary/20">
               <CardHeader>
                 <CardTitle className="font-headline">
-                  {downloadState === 'in-progress' && 'Downloading'}
+                  {downloadState === 'in-progress' && 'Downloading & Merging'}
                   {downloadState === 'complete' && 'Download Complete'}
                   {downloadState === 'error' && 'Download Failed'}
                 </CardTitle>
                 <CardDescription>
                   {downloadingFormat.quality} {downloadingFormat.container} ({downloadingFormat.size})
+                  {downloadState === 'in-progress' && ' (This may take a moment...)'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">

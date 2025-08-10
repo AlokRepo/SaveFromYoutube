@@ -32,6 +32,7 @@ const nextConfig: NextConfig = {
         '*.web.app',
         '*.firebaseapp.com',
     ],
+    serverComponentsExternalPackages: ['@ffmpeg-installer/ffmpeg', 'fluent-ffmpeg'],
   },
 };
 
