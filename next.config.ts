@@ -24,16 +24,14 @@ const nextConfig: NextConfig = {
       }
     ],
   },
-  experimental: {
-    // This is required for the dev server to accept requests from the
-    // Cloud Workstations and Cloud Run preview URLs
-    allowedDevOrigins: [
-        '*.cluster-fkltigo73ncaixtmokrzxhwsfc.cloudworkstations.dev',
-        '*.web.app',
-        '*.firebaseapp.com',
-    ],
-    serverComponentsExternalPackages: ['@ffmpeg-installer/ffmpeg', 'fluent-ffmpeg'],
-  },
+  // This is required for the dev server to accept requests from the
+  // Cloud Workstations and Cloud Run preview URLs
+  allowedDevOrigins: [
+      '*.cluster-fkltigo73ncaixtmokrzxhwsfc.cloudworkstations.dev',
+      '*.web.app',
+      '*.firebaseapp.com',
+  ],
+  serverExternalPackages: ['@ffmpeg-installer/ffmpeg', 'fluent-ffmpeg'],
 };
 
 export default nextConfig;
