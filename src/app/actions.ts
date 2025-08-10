@@ -9,7 +9,7 @@ import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
 import { Readable } from 'stream';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { createWriteStream, unlink } from 'fs';
+import { createWriteStream, unlink, createReadStream } from 'fs';
 
 ffmpeg.setFfmpegPath(ffmpegPath);
 
@@ -159,8 +159,7 @@ export async function downloadFileAction(url: string, itag: number): Promise<{ s
 
             const fileBuffer = await new Promise<Buffer>((resolve, reject) => {
                 const chunks: Buffer[] = [];
-                 const readStream = Readable.from(outputPath);
-                 const fileReader = createReadStream(outputPath)
+                 const fileReader = createReadStream(outputPath);
                  fileReader.on('data', (chunk) => chunks.push(chunk as Buffer));
                  fileReader.on('end', () => resolve(Buffer.concat(chunks)));
                  fileReader.on('error', reject);
