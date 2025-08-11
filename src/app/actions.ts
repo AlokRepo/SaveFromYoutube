@@ -3,7 +3,7 @@
 import { getHelp } from '@/ai/flows/help';
 import type { Format } from '@/types';
 import { z } from 'zod';
-import ytdl from '@distube/ytdl-core';
+import ytdl from 'ytdl-core';
 import ffmpeg from 'fluent-ffmpeg';
 import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
 import { Readable } from 'stream';
