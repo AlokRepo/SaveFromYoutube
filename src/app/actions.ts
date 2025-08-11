@@ -3,8 +3,6 @@
 import type { Format } from '@/types';
 import { z } from 'zod';
 import { getHelp } from '@/ai/flows/help';
-import YtDlpWrapDefault from 'yt-dlp-wrap';
-const { YtDlpWrap } = YtDlpWrapDefault;
 import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -38,8 +36,10 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
   if (!validatedUrl.success) {
     return { formats: null, error: validatedUrl.error.errors[0].message };
   }
-
-  const ytDlp = new YtDlpWrap();
+  
+  const { default: YtDlpWrap } = await import('yt-dlp-wrap');
+  const ytDlp = new YtDlpWrap.default();
+  
   try {
     const info = await ytDlp.getVideoInfo(url, commonArgs);
 
@@ -92,8 +92,9 @@ export async function downloadFileAction(
   if (!validatedUrl.success) {
     return { success: false, error: validatedUrl.error.errors[0].message };
   }
-
-  const ytDlp = new YtDlpWrap();
+  
+  const { default: YtDlpWrap } = await import('yt-dlp-wrap');
+  const ytDlp = new YtDlpWrap.default();
   const tempDir = tmpdir();
   // Generate a unique temporary filename
   const tempFileId = `youtubedl-${Date.now()}`;
