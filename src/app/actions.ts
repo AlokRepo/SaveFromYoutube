@@ -1,17 +1,13 @@
 'use server';
 
-import { getHelp } from '@/ai/flows/help';
 import type { Format } from '@/types';
 import { z } from 'zod';
-import ytdl from 'ytdl-core';
-import ffmpeg from 'fluent-ffmpeg';
+import { getHelp } from '@/ai/flows/help';
+import { YtDlpWrap } from 'yt-dlp-wrap';
 import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
-import { Readable } from 'stream';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { promises as fsPromises, unlink } from 'fs';
-
-ffmpeg.setFfmpegPath(ffmpegPath);
+import { promises as fsPromises } from 'fs';
 
 const urlSchema = z.string().url({ message: 'Please enter a valid YouTube URL.' });
 
@@ -24,6 +20,16 @@ function formatBytes(bytes: number, decimals = 2): string {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 }
 
+const commonArgs = [
+  "--add-header", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  "--add-header", "Accept-Language: en-US,en;q=0.9",
+  "--add-header", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "--add-header", "Referer: https://www.youtube.com/",
+  "--no-check-certificates",
+  "--geo-bypass",
+  "--no-warnings",
+];
+
 export async function fetchFormats(prevState: any, formData: FormData): Promise<{ formats: Format[] | null; error: string | null, url?: string, title?: string }> {
   const url = formData.get('url') as string;
 
@@ -31,155 +37,114 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
   if (!validatedUrl.success) {
     return { formats: null, error: validatedUrl.error.errors[0].message };
   }
-  
-  if (!ytdl.validateURL(url)) {
-    return { formats: null, error: 'Please enter a valid YouTube URL.' };
-  }
 
+  const ytDlp = new YtDlpWrap();
   try {
-    const info = await ytdl.getInfo(url);
-    
+    const info = await ytDlp.getVideoInfo(url, commonArgs);
+
     const allFormats: Format[] = info.formats
-      .filter(f => f.hasVideo || f.hasAudio)
-      .map(f => {
-        const quality = f.qualityLabel || (f.hasAudio ? `${f.audioBitrate}kbps` : 'Unknown');
-        return {
-          id: f.itag.toString(),
-          itag: f.itag,
-          quality: quality,
-          container: f.container || 'unknown',
-          size: f.contentLength ? formatBytes(parseInt(f.contentLength, 10)) : 'N/A',
-          type: f.hasVideo ? 'video' : 'audio',
-          hasAudio: f.hasAudio,
-          hasVideo: f.hasVideo,
-          url: f.url,
-        };
-      });
-      
+      .filter(f => f.vcodec !== 'none' || f.acodec !== 'none')
+      .map(f => ({
+        id: f.format_id,
+        itag: f.format_id ? parseInt(f.format_id, 10) : undefined,
+        quality: f.format_note || f.resolution || (f.acodec !== 'none' ? `${Math.round(f.abr || 0)}kbps` : 'Unknown'),
+        container: f.ext,
+        size: f.filesize ? formatBytes(f.filesize) : (f.filesize_approx ? `~${formatBytes(f.filesize_approx)}` : 'N/A'),
+        type: f.vcodec !== 'none' ? 'video' : 'audio',
+        hasVideo: f.vcodec !== 'none',
+        hasAudio: f.acodec !== 'none',
+      }));
+
     const sortedFormats = allFormats.sort((a, b) => {
         if (a.type === 'video' && b.type === 'audio') return -1;
         if (a.type === 'audio' && b.type === 'video') return 1;
         if (a.type === 'video' && b.type === 'video') {
-            return parseInt(b.quality) - parseInt(a.quality);
+            return (b.itag || 0) - (a.itag || 0);
         }
         if (a.type === 'audio' && b.type === 'audio') {
-            return parseInt(b.quality) - parseInt(a.quality);
+            return (b.itag || 0) - (a.itag || 0);
         }
         return 0;
     });
 
-    return { formats: sortedFormats, error: null, url, title: info.videoDetails.title };
+    return { formats: sortedFormats, error: null, url, title: info.title };
   } catch (err: any) {
+    console.error(err);
+    if (err.stderr?.includes("This video is private")) {
+        return { formats: null, error: "This video is private and cannot be downloaded." };
+    }
+    if (err.stderr?.includes("Sign in to confirm your age")) {
+        return { formats: null, error: "This video is age-restricted and requires login." };
+    }
     return { formats: null, error: 'Failed to fetch formats for this video. It might be private, region-locked, or the URL is incorrect.' };
   }
 }
 
-async function mergeStreams(videoStream: Readable, audioStream: Readable, outputPath: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-        const command = ffmpeg()
-            .input(videoStream)
-            .input(audioStream);
-
-        if (outputPath.endsWith('.mp4')) {
-            command
-                .videoCodec('copy')
-                .audioCodec('aac')
-                .audioBitrate('192k')
-                .outputOptions('-map 0:v:0')
-                .outputOptions('-map 1:a:0')
-                .outputOptions('-movflags +faststart');
-        } else { // Assumes webm or other compatible format
-             command
-                .videoCodec('copy')
-                .audioCodec('copy')
-                .outputOptions('-map 0:v:0')
-                .outputOptions('-map 1:a:0')
-                .outputOptions('-shortest');
-        }
-
-        command
-            .save(outputPath)
-            .on('error', (err) => {
-                reject(new Error(`ffmpeg error: ${err.message}`));
-            })
-            .on('end', () => {
-                resolve();
-            });
-    });
-}
-
-
 export async function downloadFileAction(
-    url: string,
-    itag: number,
+    url: string
 ): Promise<{ success: boolean; data?: string; error?: string; filename?: string }> {
-  if (!url || !itag) {
+  if (!url) {
     return { success: false, error: 'Invalid download parameters.' };
   }
   
-  if (!ytdl.validateURL(url)) {
-    return { success: false, error: 'Invalid YouTube URL.' };
+  const validatedUrl = urlSchema.safeParse(url);
+  if (!validatedUrl.success) {
+    return { success: false, error: validatedUrl.error.errors[0].message };
   }
+
+  const ytDlp = new YtDlpWrap();
+  const tempDir = tmpdir();
+  // Generate a unique temporary filename
+  const tempFileId = `youtubedl-${Date.now()}`;
+  const tempFilePath = join(tempDir, `${tempFileId}.%(ext)s`);
   
   try {
-    const info = await ytdl.getInfo(url);
-    const title = info.videoDetails.title.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
+    // Get title for the final filename
+    const info = await ytDlp.getVideoInfo(url, commonArgs);
+    const title = info.title.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
 
-    const tempDir = tmpdir();
-    let outputPath = '';
-    
-    try {
-        const format = ytdl.chooseFormat(info.formats, { quality: itag });
-        if (!format) {
-          return { success: false, error: 'Requested format not found.' };
-        }
+    // Download and merge the best video and audio into a single MP4 file
+    await new Promise<void>((resolve, reject) => {
+      ytDlp.exec([
+        url,
+        '-f', 'bv*+ba/best', // Best video + best audio, fallback to best overall
+        '--merge-output-format', 'mp4',
+        '--ffmpeg-location', ffmpegPath,
+        '-o', tempFilePath,
+        ...commonArgs,
+      ])
+      .on('close', () => resolve())
+      .on('error', (err) => reject(new Error(`yt-dlp error: ${err.message}`)))
+      .on('ytDlpError', (err) => reject(new Error(`yt-dlp process error: ${err}`)));
+    });
 
-        // If the selected format is a video that lacks audio, automatically merge it with the best audio.
-        if (format.hasVideo && !format.hasAudio) {
-            const audioFormat = ytdl.chooseFormat(info.formats, { quality: 'highestaudio' });
-            if (!audioFormat) {
-                return { success: false, error: 'Could not find a suitable audio stream to merge.' };
-            }
+    const downloadedFiles = await fsPromises.readdir(tempDir);
+    const outputFile = downloadedFiles.find(file => file.startsWith(tempFileId) && file.endsWith('.mp4'));
 
-            outputPath = join(tempDir, `output_${Date.now()}.${format.container}`);
-            
-            const videoStream = ytdl(url, { quality: format.itag });
-            const audioStream = ytdl(url, { quality: audioFormat.itag });
-
-            await mergeStreams(videoStream, audioStream, outputPath);
-            
-            const fileBuffer = await fsPromises.readFile(outputPath);
-            const data = `video/${format.container};base64,${fileBuffer.toString('base64')}`;
-            const filename = `${title}.${format.container}`;
-
-            return { success: true, data, filename };
-        }
-
-        // Handle standard download for formats that are already complete (have audio or are audio-only)
-        const stream = ytdl(url, { format: format });
-        const chunks: Buffer[] = [];
-        for await (const chunk of stream) {
-          chunks.push(chunk);
-        }
-        const buffer = Buffer.concat(chunks);
-        const data = `${format.mimeType};base64,${buffer.toString('base64')}`;
-        const filename = `${title}.${format.container}`;
-        return { success: true, data, filename };
-
-    } finally {
-        // Cleanup temp file if it was created
-        if (outputPath) {
-            unlink(outputPath, ()=>{});
-        }
+    if (!outputFile) {
+        return { success: false, error: 'Could not find the downloaded file after processing.' };
     }
+
+    const finalPath = join(tempDir, outputFile);
+    const fileBuffer = await fsPromises.readFile(finalPath);
+    const data = `video/mp4;base64,${fileBuffer.toString('base64')}`;
+    const filename = `${title}.mp4`;
+
+    // Clean up the temp file
+    await fsPromises.unlink(finalPath);
+
+    return { success: true, data, filename };
 
   } catch(err: any) {
     console.error('Download Error:', err);
+    if (err.message?.includes("This video is private")) {
+        return { success: false, error: "This video is private and cannot be downloaded." };
+    }
+    if (err.message?.includes("Sign in to confirm")) {
+        return { success: false, error: "This video requires login to download." };
+    }
     return { success: false, error: err.message || 'Failed to download the video.' };
   }
 }
 
-
-// The action was already calling the exported wrapper function, which is correct.
-// Re-adding the wrapper function to the AI flow file and updating the action to call it.
 export { getHelp };

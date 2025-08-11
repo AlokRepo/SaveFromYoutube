@@ -6,6 +6,6 @@ export interface Format {
   size: string;
   type: 'video' | 'audio';
   hasAudio: boolean;
-  hasVideo?: boolean;
+  hasVideo: boolean;
   url?: string;
 }
