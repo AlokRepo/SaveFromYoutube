@@ -225,6 +225,15 @@ export default function Home() {
                                                     <audio src={previewFormat.url} controls autoPlay className="w-full" />
                                                 )}
                                             </div>
+                                            {previewFormat.hasVideo && !previewFormat.hasAudio && (
+                                              <Alert>
+                                                  <AlertCircle className="h-4 w-4" />
+                                                  <AlertTitle>No Audio in Preview</AlertTitle>
+                                                  <AlertDescription>
+                                                      This video preview does not contain audio. The final downloaded file will be merged with the best audio track available.
+                                                  </AlertDescription>
+                                              </Alert>
+                                            )}
                                         </DialogContent>
                                     )}
                                 </Dialog>
