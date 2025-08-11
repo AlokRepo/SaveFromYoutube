@@ -3,7 +3,8 @@
 import type { Format } from '@/types';
 import { z } from 'zod';
 import { getHelp } from '@/ai/flows/help';
-import { YtDlpWrap } from 'yt-dlp-wrap';
+import YtDlpWrapDefault from 'yt-dlp-wrap';
+const { YtDlpWrap } = YtDlpWrapDefault;
 import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
 import { tmpdir } from 'os';
 import { join } from 'path';
