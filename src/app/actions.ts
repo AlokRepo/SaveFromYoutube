@@ -9,7 +9,7 @@ import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
 import { Readable } from 'stream';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { createWriteStream, unlink, createReadStream } from 'fs';
+import { createWriteStream, unlink, createReadStream, promises as fsPromises } from 'fs';
 
 ffmpeg.setFfmpegPath(ffmpegPath);
 
@@ -74,40 +74,27 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
   }
 }
 
-
-async function downloadStream(stream: Readable, path: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const fileStream = createWriteStream(path);
-    stream.pipe(fileStream);
-    fileStream.on('finish', resolve);
-    fileStream.on('error', reject);
-  });
-}
-
-async function mergeStreams(videoPath: string, audioPath: string, outputPath: string): Promise<void> {
+async function mergeStreams(videoStream: Readable, audioStream: Readable, outputPath: string): Promise<void> {
     return new Promise((resolve, reject) => {
         const command = ffmpeg()
-            .input(videoPath)
-            .input(audioPath)
-            .outputOptions('-map 0:v:0')
-            .outputOptions('-map 1:a:0');
+            .input(videoStream)
+            .input(audioStream);
 
         if (outputPath.endsWith('.mp4')) {
             command
                 .videoCodec('copy')
                 .audioCodec('aac')
                 .audioBitrate('192k')
+                .outputOptions('-map 0:v:0')
+                .outputOptions('-map 1:a:0')
                 .outputOptions('-movflags +faststart');
-        } else if (outputPath.endsWith('.webm')) {
-            command
-                .videoCodec('copy')
-                .audioCodec('copy')
-                .outputOptions('-shortest');
-        } else {
-            // Default to copy codecs if container is not mp4 or webm
+        } else { // Assumes webm or other compatible format
              command
                 .videoCodec('copy')
-                .audioCodec('copy');
+                .audioCodec('copy')
+                .outputOptions('-map 0:v:0')
+                .outputOptions('-map 1:a:0')
+                .outputOptions('-shortest');
         }
 
         command
@@ -138,133 +125,67 @@ export async function downloadFileAction(
   
   try {
     const info = await ytdl.getInfo(url);
-    const title = info.videoDetails.title.replace(/[^a-zA-Z0-9\s]/g, '');
+    const title = info.videoDetails.title.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
 
-    // Handle custom merge from Merger tab
-    if (videoItag && audioItag) {
-        const videoFormat = ytdl.chooseFormat(info.formats, { quality: videoItag });
-        const audioFormat = ytdl.chooseFormat(info.formats, { quality: audioItag });
-
-        if (!videoFormat || !audioFormat) {
-            return { success: false, error: 'Selected video or audio format not found.' };
-        }
-
-        const tempDir = tmpdir();
-        const videoPath = join(tempDir, `video_${Date.now()}.${videoFormat.container}`);
-        const audioPath = join(tempDir, `audio_${Date.now()}.${audioFormat.container}`);
-        const outputPath = join(tempDir, `output_${Date.now()}.${videoFormat.container}`);
-
-        try {
-            const videoStream = ytdl(url, { format: videoFormat });
-            const audioStream = ytdl(url, { format: audioFormat });
-
-            await Promise.all([
-                downloadStream(videoStream, videoPath),
-                downloadStream(audioStream, audioPath),
-            ]);
-
-            await mergeStreams(videoPath, audioPath, outputPath);
-
-            const fileBuffer = await new Promise<Buffer>((resolve, reject) => {
-                const chunks: Buffer[] = [];
-                const fileReader = createReadStream(outputPath);
-                fileReader.on('data', (chunk) => chunks.push(chunk as Buffer));
-                fileReader.on('end', () => resolve(Buffer.concat(chunks)));
-                fileReader.on('error', reject);
-            });
-            
-            const data = `data:video/${videoFormat.container};base64,${fileBuffer.toString('base64')}`;
-            const filename = `${title}.${videoFormat.container}`;
-            return { success: true, data, filename };
-
-        } finally {
-            unlink(videoPath, ()=>{});
-            unlink(audioPath, ()=>{});
-            unlink(outputPath, ()=>{});
-        }
-    }
-
-
-    // Handle standard download
-    if (itag) {
-        const format = ytdl.chooseFormat(info.formats, { quality: itag });
-        
-        if (!format) {
-          return { success: false, error: 'Requested format not found.' };
-        }
+    const tempDir = tmpdir();
+    let outputPath = '';
     
-        // If format has both video and audio, download directly
-        if (format.hasVideo && format.hasAudio) {
+    try {
+        // Handle custom merge from Merger tab or video-only download
+        if ((videoItag && audioItag) || (itag && ytdl.chooseFormat(info.formats, { quality: itag }).hasVideo && !ytdl.chooseFormat(info.formats, { quality: itag }).hasAudio)) {
+            const finalVideoItag = videoItag || itag!;
+            const videoFormat = ytdl.chooseFormat(info.formats, { quality: finalVideoItag });
+            
+            const finalAudioItag = audioItag ? ytdl.chooseFormat(info.formats, { quality: audioItag }).itag : ytdl.chooseFormat(info.formats, { quality: 'highestaudio' }).itag;
+            const audioFormat = ytdl.chooseFormat(info.formats, { quality: finalAudioItag });
+
+            if (!videoFormat || !audioFormat) {
+                return { success: false, error: 'Selected video or audio format not found.' };
+            }
+
+            outputPath = join(tempDir, `output_${Date.now()}.${videoFormat.container}`);
+            
+            const videoStream = ytdl(url, { quality: videoFormat.itag });
+            const audioStream = ytdl(url, { quality: audioFormat.itag });
+
+            await mergeStreams(videoStream, audioStream, outputPath);
+            
+            const fileBuffer = await fsPromises.readFile(outputPath);
+            const data = `video/${videoFormat.container};base64,${fileBuffer.toString('base64')}`;
+            const filename = `${title}.${videoFormat.container}`;
+
+            return { success: true, data, filename };
+        }
+
+
+        // Handle standard download for formats that are already complete
+        if (itag) {
+            const format = ytdl.chooseFormat(info.formats, { quality: itag });
+            
+            if (!format) {
+              return { success: false, error: 'Requested format not found.' };
+            }
+
+            // Direct download for complete video+audio or audio-only files
             const stream = ytdl(url, { format: format });
             const chunks: Buffer[] = [];
             for await (const chunk of stream) {
               chunks.push(chunk);
             }
             const buffer = Buffer.concat(chunks);
-            const data = `data:${format.mimeType};base64,${buffer.toString('base64')}`;
+            const data = `${format.mimeType};base64,${buffer.toString('base64')}`;
             const filename = `${title}.${format.container}`;
             return { success: true, data, filename };
         }
 
-        // If video only, find best audio and merge
-        if (format.hasVideo && !format.hasAudio) {
-            const audioFormat = ytdl.chooseFormat(info.formats, { quality: 'highestaudio' });
-            if (!audioFormat) {
-                return { success: false, error: 'No audio stream found to merge.' };
-            }
-            
-            const tempDir = tmpdir();
-            const videoPath = join(tempDir, `video_${Date.now()}.${format.container}`);
-            const audioPath = join(tempDir, `audio_${Date.now()}.${audioFormat.container}`);
-            const outputPath = join(tempDir, `output_${Date.now()}.${format.container}`);
+        return { success: false, error: 'Unsupported format selection or parameters.' };
 
-            try {
-                const videoStream = ytdl(url, { format });
-                const audioStream = ytdl(url, { format: audioFormat });
-
-                await Promise.all([
-                    downloadStream(videoStream, videoPath),
-                    downloadStream(audioStream, audioPath),
-                ]);
-
-                await mergeStreams(videoPath, audioPath, outputPath);
-
-                const fileBuffer = await new Promise<Buffer>((resolve, reject) => {
-                    const chunks: Buffer[] = [];
-                    const fileReader = createReadStream(outputPath);
-                    fileReader.on('data', (chunk) => chunks.push(chunk as Buffer));
-                    fileReader.on('end', () => resolve(Buffer.concat(chunks)));
-                    fileReader.on('error', reject);
-                });
-                
-                const data = `data:video/${format.container};base64,${fileBuffer.toString('base64')}`;
-                const filename = `${title}.${format.container}`;
-
-                return { success: true, data, filename };
-
-            } finally {
-                // Cleanup temp files
-                unlink(videoPath, ()=>{});
-                unlink(audioPath, ()=>{});
-                unlink(outputPath, ()=>{});
-            }
-        }
-        
-        // If audio only, download directly
-        if (format.hasAudio && !format.hasVideo) {
-          const stream = ytdl(url, { format: format });
-          const chunks: Buffer[] = [];
-          for await (const chunk of stream) {
-            chunks.push(chunk);
-          }
-          const buffer = Buffer.concat(chunks);
-          const data = `data:${format.mimeType};base64,${buffer.toString('base64')}`;
-          const filename = `${title}.${format.container}`;
-          return { success: true, data, filename };
+    } finally {
+        // Cleanup temp file if it was created
+        if (outputPath) {
+            unlink(outputPath, ()=>{});
         }
     }
-
-    return { success: false, error: 'Unsupported format selection or parameters.' };
 
   } catch(err: any) {
     console.error('Download Error:', err);
