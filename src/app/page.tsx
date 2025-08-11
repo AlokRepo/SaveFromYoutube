@@ -7,16 +7,14 @@ import type { Format } from '@/types';
 
 import { Header } from '@/components/header';
 import { HelpDrawer } from '@/components/help-drawer';
-import { Merger } from '@/components/merger';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube, PlayCircle, Volume2 } from 'lucide-react';
+import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, PlayCircle, Volume2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Image from 'next/image';
 
@@ -82,19 +80,17 @@ export default function Home() {
     setDownloadState('complete');
   };
 
-  const handleDownload = async ({ itag, videoItag, audioItag }: { itag?: number, videoItag?: number, audioItag?: number }) => {
-    if (!state.url) {
-        toast({ variant: 'destructive', title: 'Download Failed', description: 'Missing video URL.' });
+  const handleDownload = async (format: Format) => {
+    if (!state.url || !format.itag) {
+        toast({ variant: 'destructive', title: 'Download Failed', description: 'Missing video URL or format ID.' });
         return;
     }
     
-    // Find a format to display info, even for merges.
-    const formatInfo = state.formats?.find(f => f.itag === (itag || videoItag)) ?? null;
-    setDownloadingFormat(formatInfo);
+    setDownloadingFormat(format);
     setDownloadState('in-progress');
     setProgress(0);
     
-    const result = await downloadFileAction(state.url, itag, videoItag, audioItag);
+    const result = await downloadFileAction(state.url, format.itag);
 
     if (result.success && result.data && result.filename) {
       setProgress(100); // Visually complete the progress
@@ -122,11 +118,6 @@ export default function Home() {
   const resetForm = () => {
     window.location.reload();
   }
-
-  const videoFormats = state.formats?.filter(f => f.hasVideo) ?? [];
-  const audioFormats = state.formats?.filter(f => !f.hasVideo && f.hasAudio) ?? [];
-  const combinedFormats = state.formats?.filter(f => f.hasVideo && f.hasAudio) ?? [];
-
 
   return (
     <div className="min-h-screen bg-background text-foreground font-body">
@@ -165,18 +156,12 @@ export default function Home() {
                   </div>
                   <div className="w-full md:w-2/3">
                     <CardTitle className="font-headline text-xl">{state.title}</CardTitle>
-                    <CardDescription className="mt-2">Select a format or use the merger to begin the download.</CardDescription>
+                    <CardDescription className="mt-2">Select a format to begin the download. High quality videos without audio will be automatically merged with the best audio track.</CardDescription>
                   </div>
                 </div>
               </CardHeader>
               <CardContent>
-                <Tabs defaultValue="combined" className="w-full">
-                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="combined">Downloads</TabsTrigger>
-                    <TabsTrigger value="merger">Merger</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="combined">
-                    <div className="border rounded-lg overflow-hidden mt-4">
+                 <div className="border rounded-lg overflow-hidden mt-4">
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -223,7 +208,7 @@ export default function Home() {
                                         </DialogContent>
                                     )}
                                 </Dialog>
-                                <Button size="sm" onClick={() => handleDownload({ itag: format.itag })}>
+                                <Button size="sm" onClick={() => handleDownload(format)}>
                                   <Download className="mr-2 h-4 w-4" />
                                   Download
                                 </Button>
@@ -233,15 +218,6 @@ export default function Home() {
                         </TableBody>
                       </Table>
                     </div>
-                  </TabsContent>
-                  <TabsContent value="merger">
-                    <Merger 
-                      videoFormats={videoFormats}
-                      audioFormats={audioFormats}
-                      onMerge={handleDownload}
-                    />
-                  </TabsContent>
-                </Tabs>
               </CardContent>
             </Card>
           )}
