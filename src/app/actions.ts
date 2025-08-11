@@ -38,7 +38,8 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
     return { formats: null, error: validatedUrl.error.errors[0].message };
   }
   
-  const ytDlp = new YtDlpWrap();
+  const ytDlpBinaryPath = join(process.cwd(), 'node_modules/yt-dlp-wrap/bin/yt-dlp');
+  const ytDlp = new YtDlpWrap(ytDlpBinaryPath);
   
   try {
     const info = await ytDlp.getVideoInfo(url, commonArgs);
@@ -93,7 +94,8 @@ export async function downloadFileAction(
     return { success: false, error: validatedUrl.error.errors[0].message };
   }
   
-  const ytDlp = new YtDlpWrap();
+  const ytDlpBinaryPath = join(process.cwd(), 'node_modules/yt-dlp-wrap/bin/yt-dlp');
+  const ytDlp = new YtDlpWrap(ytDlpBinaryPath);
   const tempDir = tmpdir();
   // Generate a unique temporary filename
   const tempFileId = `youtubedl-${Date.now()}`;
@@ -128,7 +130,7 @@ export async function downloadFileAction(
 
     const finalPath = join(tempDir, outputFile);
     const fileBuffer = await fsPromises.readFile(finalPath);
-    const data = `video/mp4;base64,${fileBuffer.toString('base64')}`;
+    const data = `data:video/mp4;base64,${fileBuffer.toString('base64')}`;
     const filename = `${title}.mp4`;
 
     // Clean up the temp file

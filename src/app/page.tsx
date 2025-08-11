@@ -13,8 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, PlayCircle, Volume2 } from 'lucide-react';
+import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Image from 'next/image';
 
@@ -47,7 +46,6 @@ export default function Home() {
   const [progress, setProgress] = useState(0);
   const [isHelpOpen, setHelpOpen] = useState(false);
   const [downloadState, setDownloadState] = useState<'idle' | 'in-progress' | 'complete' | 'error'>('idle');
-  const [previewFormat, setPreviewFormat] = useState<Format | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -70,7 +68,7 @@ export default function Home() {
   
   const triggerBrowserDownload = (data: string, fileName: string) => {
     const a = document.createElement('a');
-    a.href = `data:${data}`;
+    a.href = data;
     a.download = fileName;
     document.body.appendChild(a);
     a.click();
@@ -103,18 +101,6 @@ export default function Home() {
         description: result.error || 'An unknown error occurred.',
       });
     }
-  };
-
-  const handlePreview = async (format: Format) => {
-     // For preview, we still need the direct URL which yt-dlp doesn't expose easily for merged formats
-     // We will use a workaround to get a direct URL for previewing, even if it's not the final merged quality
-    if (!state.url || !format.itag) {
-        toast({ variant: 'destructive', title: 'Preview Failed', description: 'Could not get preview URL.' });
-        return;
-    }
-    // This is a simplified preview - it will fetch the stream URL for the selected format directly
-    // This may not work for formats that require merging.
-    setPreviewFormat(format);
   };
 
   const cancelDownload = () => {
