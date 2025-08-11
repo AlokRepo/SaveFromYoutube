@@ -7,6 +7,7 @@ import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promises as fsPromises } from 'fs';
+import YtDlpWrap from 'yt-dlp-wrap';
 
 const urlSchema = z.string().url({ message: 'Please enter a valid YouTube URL.' });
 
@@ -37,8 +38,7 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
     return { formats: null, error: validatedUrl.error.errors[0].message };
   }
   
-  const { default: YtDlpWrap } = await import('yt-dlp-wrap');
-  const ytDlp = new YtDlpWrap.default();
+  const ytDlp = new YtDlpWrap();
   
   try {
     const info = await ytDlp.getVideoInfo(url, commonArgs);
@@ -93,8 +93,7 @@ export async function downloadFileAction(
     return { success: false, error: validatedUrl.error.errors[0].message };
   }
   
-  const { default: YtDlpWrap } = await import('yt-dlp-wrap');
-  const ytDlp = new YtDlpWrap.default();
+  const ytDlp = new YtDlpWrap();
   const tempDir = tmpdir();
   // Generate a unique temporary filename
   const tempFileId = `youtubedl-${Date.now()}`;
