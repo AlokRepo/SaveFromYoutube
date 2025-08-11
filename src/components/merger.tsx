@@ -59,9 +59,9 @@ export function Merger({ videoFormats, audioFormats, onMerge }: MergerProps) {
                         </TableHeader>
                         <TableBody>
                         {formats.map((format) => (
-                            <TableRow key={format.id}>
+                            <TableRow key={`${type}-${format.id}`}>
                                 <TableCell>
-                                    <RadioGroupItem value={format.itag!.toString()} id={format.id} />
+                                    <RadioGroupItem value={format.itag!.toString()} id={`${type}-${format.id}-radio`} />
                                 </TableCell>
                                 <TableCell>{format.quality}</TableCell>
                                 <TableCell>{format.container}</TableCell>
