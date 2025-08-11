@@ -125,6 +125,7 @@ export default function Home() {
 
   const videoFormats = state.formats?.filter(f => f.hasVideo) ?? [];
   const audioFormats = state.formats?.filter(f => !f.hasVideo && f.hasAudio) ?? [];
+  const combinedFormats = state.formats?.filter(f => f.hasVideo && f.hasAudio) ?? [];
 
 
   return (
@@ -222,7 +223,7 @@ export default function Home() {
                                         </DialogContent>
                                     )}
                                 </Dialog>
-                                <Button size="sm" onClick={() => handleDownload({ itag: format.itag })} disabled={!format.itag}>
+                                <Button size="sm" onClick={() => handleDownload({ itag: format.itag })}>
                                   <Download className="mr-2 h-4 w-4" />
                                   Download
                                 </Button>
