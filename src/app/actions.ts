@@ -45,7 +45,7 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
     const info = await ytDlp.getVideoInfo(url, commonArgs);
 
     const allFormats: Format[] = info.formats
-      .filter(f => f.vcodec !== 'none' || f.acodec !== 'none')
+      .filter(f => (f.vcodec !== 'none' || f.acodec !== 'none') && f.filesize) // Filter out formats without size, often fragments
       .map(f => ({
         id: f.format_id,
         itag: f.format_id ? parseInt(f.format_id, 10) : undefined,
@@ -55,16 +55,21 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
         type: f.vcodec !== 'none' ? 'video' : 'audio',
         hasVideo: f.vcodec !== 'none',
         hasAudio: f.acodec !== 'none',
+        url: f.url,
       }));
 
     const sortedFormats = allFormats.sort((a, b) => {
         if (a.type === 'video' && b.type === 'audio') return -1;
         if (a.type === 'audio' && b.type === 'video') return 1;
+        
+        const qualityA = parseInt(a.quality, 10) || 0;
+        const qualityB = parseInt(b.quality, 10) || 0;
+
         if (a.type === 'video' && b.type === 'video') {
-            return (b.itag || 0) - (a.itag || 0);
+            return qualityB - qualityA;
         }
         if (a.type === 'audio' && b.type === 'audio') {
-            return (b.itag || 0) - (a.itag || 0);
+            return qualityB - qualityA;
         }
         return 0;
     });
@@ -83,9 +88,12 @@ export async function fetchFormats(prevState: any, formData: FormData): Promise<
 }
 
 export async function downloadFileAction(
-    url: string
+    url: string,
+    itag?: number,
+    videoItag?: number,
+    audioItag?: number
 ): Promise<{ success: boolean; data?: string; error?: string; filename?: string }> {
-  if (!url) {
+  if (!url || (!itag && (!videoItag || !audioItag))) {
     return { success: false, error: 'Invalid download parameters.' };
   }
   
@@ -97,46 +105,54 @@ export async function downloadFileAction(
   const ytDlpBinaryPath = join(process.cwd(), 'node_modules/yt-dlp-wrap/bin/yt-dlp');
   const ytDlp = new YtDlpWrap(ytDlpBinaryPath);
   const tempDir = tmpdir();
-  // Generate a unique temporary filename
   const tempFileId = `youtubedl-${Date.now()}`;
-  const tempFilePath = join(tempDir, `${tempFileId}.%(ext)s`);
+  let tempFilePath: string;
+  
+  let formatSelector = '';
+  if (itag) {
+    formatSelector = `${itag}`;
+  } else if (videoItag && audioItag) {
+    formatSelector = `${videoItag}+${audioItag}`;
+  } else {
+     return { success: false, error: 'Invalid format selection for download.' };
+  }
   
   try {
-    // Get title for the final filename
     const info = await ytDlp.getVideoInfo(url, commonArgs);
     const title = info.title.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
+    
+    // Determine the expected extension. Merging results in mp4.
+    const selectedFormat = info.formats.find(f => f.format_id === `${itag}`);
+    const extension = (videoItag && audioItag) ? 'mp4' : (selectedFormat?.ext || 'mp4');
+    tempFilePath = join(tempDir, `${tempFileId}.${extension}`);
+    const finalFilename = `${title}.${extension}`;
 
-    // Download and merge the best video and audio into a single MP4 file
     await new Promise<void>((resolve, reject) => {
-      ytDlp.exec([
+      const downloadArgs = [
         url,
-        '-f', 'bv*+ba/best', // Best video + best audio, fallback to best overall
-        '--merge-output-format', 'mp4',
+        '-f', formatSelector,
         '--ffmpeg-location', ffmpegPath,
         '-o', tempFilePath,
         ...commonArgs,
-      ])
+      ];
+      // Only add merge command if needed
+      if(videoItag && audioItag) {
+        downloadArgs.push('--merge-output-format', 'mp4');
+      }
+
+      ytDlp.exec(downloadArgs)
       .on('close', () => resolve())
       .on('error', (err) => reject(new Error(`yt-dlp error: ${err.message}`)))
       .on('ytDlpError', (err) => reject(new Error(`yt-dlp process error: ${err}`)));
     });
 
-    const downloadedFiles = await fsPromises.readdir(tempDir);
-    const outputFile = downloadedFiles.find(file => file.startsWith(tempFileId) && file.endsWith('.mp4'));
-
-    if (!outputFile) {
-        return { success: false, error: 'Could not find the downloaded file after processing.' };
-    }
-
-    const finalPath = join(tempDir, outputFile);
-    const fileBuffer = await fsPromises.readFile(finalPath);
-    const data = `data:video/mp4;base64,${fileBuffer.toString('base64')}`;
-    const filename = `${title}.mp4`;
-
+    const fileBuffer = await fsPromises.readFile(tempFilePath);
+    const data = `data:video/${extension};base64,${fileBuffer.toString('base64')}`;
+    
     // Clean up the temp file
-    await fsPromises.unlink(finalPath);
+    await fsPromises.unlink(tempFilePath);
 
-    return { success: true, data, filename };
+    return { success: true, data, filename: finalFilename };
 
   } catch(err: any) {
     console.error('Download Error:', err);
