@@ -143,7 +143,7 @@ export default function Home() {
                   <Input name="url" type="url" placeholder="https://www.youtube.com/watch?v=..." required className="flex-grow" />
                   <SubmitButton />
                 </form>
-              </Content>
+              </CardContent>
             </Card>
           )}
 
