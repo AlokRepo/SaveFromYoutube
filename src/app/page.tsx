@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube, PlayCircle, Volume2 } from 'lucide-react';
+import { Download, Film, Loader2, Music, AlertCircle, X, CheckCircle, Youtube, PlayCircle, Volume2, Blend, ServerCrash } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Image from 'next/image';
 
@@ -48,26 +48,26 @@ export default function Home() {
   const [downloadingFormat, setDownloadingFormat] = useState<Format | null>(null);
   const [progress, setProgress] = useState(0);
   const [isHelpOpen, setHelpOpen] = useState(false);
-  const [downloadState, setDownloadState] = useState<'idle' | 'in-progress' | 'complete' | 'error'>('idle');
+  const [downloadState, setDownloadState] = useState<'idle' | 'downloading' | 'merging' | 'complete' | 'error'>('idle');
   const [previewFormat, setPreviewFormat] = useState<Format | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
     let interval: NodeJS.Timeout | undefined;
-    if (downloadState === 'in-progress' && progress < 100) {
+    if ((downloadState === 'downloading' || downloadState === 'merging') && progress < 100) {
       interval = setInterval(() => {
         setProgress((prev) => {
-          // This creates a more realistic, but still fake, loading bar
-          const randomIncrement = Math.random() * 5;
+          const randomIncrement = downloadState === 'downloading' ? Math.random() * 5 : Math.random() * 10;
           const nextVal = prev + randomIncrement;
           if (nextVal >= 98) {
-             // Don't let it reach 100 on its own
              clearInterval(interval!);
              return 98;
           }
           return nextVal;
         });
       }, 400);
+    } else if (downloadState === 'complete') {
+        setProgress(100);
     }
     return () => clearInterval(interval);
   }, [downloadState, progress]);
@@ -88,44 +88,49 @@ export default function Home() {
         return;
     }
     
-    // Find a format to display info, even for merges.
     const formatInfo = state.formats?.find(f => f.itag === (itag || videoItag)) ?? null;
     setDownloadingFormat(formatInfo);
-    setDownloadState('in-progress');
     setProgress(0);
+
+    const needsMerging = (videoItag && audioItag) || (formatInfo?.hasVideo && !formatInfo?.hasAudio);
+
+    setDownloadState('downloading');
+    
+    // Simulate merging step
+    if (needsMerging) {
+      setTimeout(() => {
+          if (downloadState === 'downloading') {
+            setProgress(0); // Reset progress for merging stage
+            setDownloadState('merging');
+          }
+      }, 5000 + Math.random() * 2000); // Simulate download time
+    }
     
     const result = await downloadFileAction(state.url, itag, videoItag, audioItag);
 
     if (result.success && result.data && result.filename) {
-      setProgress(100); // Visually complete the progress
       triggerBrowserDownload(result.data, result.filename);
     } else {
       setDownloadState('error');
-      toast({
-        variant: 'destructive',
-        title: 'Download Failed',
-        description: result.error || 'An unknown error occurred.',
-      });
     }
   };
 
   const handlePreview = (format: Format) => {
     setPreviewFormat(format);
   };
-
-  const cancelDownload = () => {
+  
+  const resetState = () => {
     setDownloadingFormat(null);
     setDownloadState('idle');
     setProgress(0);
-  };
-  
+  }
+
   const resetForm = () => {
     window.location.reload();
   }
 
   const videoFormats = state.formats?.filter(f => f.hasVideo) ?? [];
   const audioFormats = state.formats?.filter(f => !f.hasVideo && f.hasAudio) ?? [];
-  const combinedFormats = state.formats?.filter(f => f.hasVideo && f.hasAudio) ?? [];
 
 
   return (
@@ -245,57 +250,51 @@ export default function Home() {
               </CardContent>
             </Card>
           )}
-          
-          {downloadingFormat && (downloadState === 'in-progress' || downloadState === 'complete' || downloadState === 'error') && (
-            <Card className="shadow-lg border-primary/20">
-              <CardHeader>
-                <CardTitle className="font-headline">
-                  {downloadState === 'in-progress' && 'Downloading & Merging'}
-                  {downloadState === 'complete' && 'Download Complete'}
-                  {downloadState === 'error' && 'Download Failed'}
-                </CardTitle>
-                <CardDescription>
-                  {downloadingFormat.quality} {downloadingFormat.container} ({downloadingFormat.size})
-                  {downloadState === 'in-progress' && ' (This may take a moment...)'}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {downloadState === 'in-progress' ? (
-                  <>
-                    <Progress value={progress} className="[&>div]:bg-accent" />
-                    <div className="flex justify-between items-center">
-                        <p className="text-sm text-muted-foreground">{Math.min(100, Math.ceil(progress))}% complete</p>
-                        <Button variant="ghost" size="sm" onClick={cancelDownload}>
-                            <X className="mr-2 h-4 w-4" />
-                            Cancel
-                        </Button>
-                    </div>
-                  </>
-                ) : downloadState === 'complete' ? (
-                  <>
-                    <Alert className="border-green-500 text-green-700 bg-green-50/50">
-                        <CheckCircle className="h-4 w-4 text-green-500" />
-                        <AlertTitle className="text-green-800">Download Complete!</AlertTitle>
-                        <AlertDescription className="text-green-700">Your file has been downloaded.</AlertDescription>
-                    </Alert>
-                    <Button onClick={resetForm} className="w-full">Download another video</Button>
-                  </>
-                ) : (
-                  <>
-                    <Alert variant="destructive">
-                      <AlertCircle className="h-4 w-4" />
-                      <AlertTitle>Error</AlertTitle>
-                      <AlertDescription>The download could not be completed. Please try another format or URL.</AlertDescription>
-                    </Alert>
-                    <Button onClick={() => {
-                        setDownloadState('idle');
-                        setDownloadingFormat(null);
-                    }} variant="outline" className="w-full">Try Again</Button>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          )}
+
+          <Dialog open={downloadState !== 'idle'} onOpenChange={(isOpen) => !isOpen && resetState()}>
+              <DialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+                  <DialogHeader>
+                      <DialogTitle className="font-headline text-lg">
+                          {downloadState === 'downloading' && 'Downloading Video'}
+                          {downloadState === 'merging' && 'Merging Files'}
+                          {downloadState === 'complete' && 'Download Complete'}
+                          {downloadState === 'error' && 'Download Failed'}
+                      </DialogTitle>
+                  </DialogHeader>
+                  <div className="flex flex-col items-center justify-center p-8 text-center space-y-4">
+                      {downloadState === 'downloading' && (
+                          <>
+                              <Loader2 className="w-16 h-16 text-accent animate-spin" />
+                              <p className="text-muted-foreground">Your download is in progress. Please wait...</p>
+                              <Progress value={progress} className="w-full [&>div]:bg-accent" />
+                              <p className="text-sm text-muted-foreground">{Math.round(progress)}%</p>
+                          </>
+                      )}
+                      {downloadState === 'merging' && (
+                          <>
+                              <Blend className="w-16 h-16 text-accent animate-pulse" />
+                              <p className="text-muted-foreground">Merging video and audio streams...</p>
+                              <Progress value={progress} className="w-full [&>div]:bg-accent" />
+                              <p className="text-sm text-muted-foreground">{Math.round(progress)}%</p>
+                          </>
+                      )}
+                      {downloadState === 'complete' && (
+                          <>
+                              <CheckCircle className="w-16 h-16 text-green-500" />
+                              <p className="text-muted-foreground">Your file has been successfully downloaded.</p>
+                              <Button onClick={resetForm} className="w-full">Download Another Video</Button>
+                          </>
+                      )}
+                      {downloadState === 'error' && (
+                          <>
+                              <ServerCrash className="w-16 h-16 text-destructive" />
+                              <p className="text-muted-foreground">Something went wrong. Please try another format or URL.</p>
+                              <Button onClick={resetState} variant="outline" className="w-full">Try Again</Button>
+                          </>
+                      )}
+                  </div>
+              </DialogContent>
+          </Dialog>
 
         </div>
       </main>
